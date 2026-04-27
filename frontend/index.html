@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>DeepScan</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family: Arial, sans-serif; background: #0a0a0f; color: #f0f0f8; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.card { background: #111118; border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; padding: 32px; width: 100%; max-width: 520px; }
+h1 { text-align: center; font-size: 28px; margin-bottom: 6px; color: #a78bfa; }
+.sub { text-align: center; color: #6b6b80; font-size: 13px; margin-bottom: 24px; }
+
+/* Upload box */
+#upload-box { border: 2px dashed rgba(124,111,247,0.4); border-radius: 12px; padding: 40px 20px; text-align: center; cursor: pointer; margin-bottom: 16px; transition: all 0.2s; }
+#upload-box:hover { border-color: #7c6ff7; background: rgba(124,111,247,0.05); }
+#upload-box.ready { border-color: #22c55e; border-style: solid; background: rgba(34,197,94,0.05); }
+#upload-box .icon { font-size: 40px; margin-bottom: 10px; }
+#upload-box .title { font-size: 15px; font-weight: bold; margin-bottom: 6px; }
+#upload-box .hint { font-size: 12px; color: #6b6b80; }
+
+/* Video preview */
+#preview-box { display: none; margin-bottom: 16px; border-radius: 10px; overflow: hidden; border: 1px solid rgba(255,255,255,0.1); background: #000; }
+#preview-box video { width: 100%; max-height: 200px; display: block; object-fit: contain; }
+
+/* File info */
+#file-info { display: none; background: #1a1a24; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 12px; margin-bottom: 16px; font-size: 13px; }
+#file-info span { color: #a78bfa; }
+
+/* Button */
+#analyze-btn { width: 100%; padding: 14px; border-radius: 10px; border: none; background: #7c6ff7; color: white; font-size: 15px; font-weight: bold; cursor: pointer; margin-bottom: 16px; }
+#analyze-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+#analyze-btn:hover:not(:disabled) { background: #6c5ff0; }
+
+/* Progress */
+#progress-box { display: none; background: #1a1a24; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.prog-top { display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 12px; }
+.prog-label { color: #a78bfa; }
+.prog-pct { color: #6b6b80; }
+.prog-bar-bg { height: 6px; background: #2a2a3a; border-radius: 999px; overflow: hidden; }
+.prog-bar-fill { height: 100%; width: 0%; background: #7c6ff7; border-radius: 999px; transition: width 0.3s; }
+
+/* Result */
+#result-box { display: none; border-radius: 12px; overflow: hidden; margin-bottom: 16px; }
+.verdict-head { padding: 20px; display: flex; align-items: center; gap: 14px; }
+.verdict-head.real { background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.3); border-radius: 12px 12px 0 0; border-bottom: none; }
+.verdict-head.fake { background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); border-radius: 12px 12px 0 0; border-bottom: none; }
+.verdict-emoji { font-size: 36px; }
+.verdict-title { font-size: 20px; font-weight: bold; }
+.verdict-head.real .verdict-title { color: #22c55e; }
+.verdict-head.fake .verdict-title { color: #ef4444; }
+.verdict-sub { font-size: 12px; color: #6b6b80; margin-top: 3px; }
+.verdict-body { background: #1a1a24; border: 1px solid rgba(255,255,255,0.08); border-top: none; border-radius: 0 0 12px 12px; padding: 18px; }
+.conf-label { font-size: 11px; color: #6b6b80; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px; }
+.conf-num { font-size: 28px; font-weight: bold; margin-bottom: 10px; }
+.conf-num.real { color: #22c55e; }
+.conf-num.fake { color: #ef4444; }
+.bar-bg { height: 10px; background: #0a0a0f; border-radius: 999px; overflow: hidden; margin-bottom: 14px; }
+.bar-fill { height: 100%; width: 0%; border-radius: 999px; transition: width 1s ease; }
+.bar-fill.real { background: #22c55e; }
+.bar-fill.fake { background: #ef4444; }
+.prob-row { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 12px; color: #6b6b80; }
+.prob-bar-bg { flex: 1; height: 5px; background: #0a0a0f; border-radius: 999px; overflow: hidden; }
+.prob-bar-fill { height: 100%; border-radius: 999px; transition: width 1s 0.3s ease; }
+.prob-bar-fill.real { background: #22c55e; }
+.prob-bar-fill.fake { background: #ef4444; }
+.prob-val { width: 40px; text-align: right; color: #f0f0f8; }
+.stats-row { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-top: 14px; }
+.stat { background: #0a0a0f; border-radius: 8px; padding: 10px; text-align: center; border: 1px solid rgba(255,255,255,0.06); }
+.stat-num { font-size: 18px; font-weight: bold; }
+.stat-lbl { font-size: 10px; color: #6b6b80; margin-top: 2px; }
+
+/* Error */
+#error-box { display: none; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); border-radius: 10px; padding: 14px; margin-bottom: 16px; font-size: 13px; color: #fca5a5; }
+
+/* Reset */
+#reset-btn { display: none; width: 100%; padding: 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.15); background: transparent; color: #6b6b80; font-size: 13px; cursor: pointer; }
+#reset-btn:hover { border-color: #7c6ff7; color: #a78bfa; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>🔍 DeepScan</h1>
+  <p class="sub">AI-powered deepfake video detection</p>
+
+  <!-- Upload Box -->
+  <div id="upload-box">
+    <div class="icon" id="upload-icon">🎬</div>
+    <div class="title" id="upload-title">Click here to select video</div>
+    <div class="hint">MP4 · AVI · MOV · MKV · WEBM · Max 500MB</div>
+    <input type="file" id="file-input"
+           accept=".mp4,.avi,.mov,.mkv,.webm"
+           style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"/>
+  </div>
+
+  <!-- Video Preview -->
+  <div id="preview-box">
+    <video id="video-el" controls muted playsinline></video>
+  </div>
+
+  <!-- File Info -->
+  <div id="file-info">
+    📁 <span id="file-name">—</span> &nbsp;|&nbsp; <span id="file-size">—</span>
+  </div>
+
+  <!-- Analyze Button -->
+  <button type="button" id="analyze-btn" disabled>
+    Analyze Video
+  </button>
+
+  <!-- Progress -->
+  <div id="progress-box">
+    <div class="prog-top">
+      <span class="prog-label" id="prog-label">Processing...</span>
+      <span class="prog-pct" id="prog-pct">0%</span>
+    </div>
+    <div class="prog-bar-bg">
+      <div class="prog-bar-fill" id="prog-bar"></div>
+    </div>
+  </div>
+
+  <!-- Error -->
+  <div id="error-box"></div>
+
+  <!-- Result -->
+  <div id="result-box">
+    <div class="verdict-head" id="verdict-head">
+      <div class="verdict-emoji" id="verdict-emoji"></div>
+      <div>
+        <div class="verdict-title" id="verdict-title">—</div>
+        <div class="verdict-sub"   id="verdict-sub">—</div>
+      </div>
+    </div>
+    <div class="verdict-body">
+      <div class="conf-label">Confidence Score</div>
+      <div class="conf-num" id="conf-num">—</div>
+      <div class="bar-bg">
+        <div class="bar-fill" id="conf-bar"></div>
+      </div>
+      <div class="prob-row">
+        <span style="width:36px">REAL</span>
+        <div class="prob-bar-bg"><div class="prob-bar-fill real" id="real-bar"></div></div>
+        <span class="prob-val" id="real-val">—</span>
+      </div>
+      <div class="prob-row">
+        <span style="width:36px">FAKE</span>
+        <div class="prob-bar-bg"><div class="prob-bar-fill fake" id="fake-bar"></div></div>
+        <span class="prob-val" id="fake-val">—</span>
+      </div>
+      <div class="stats-row">
+        <div class="stat"><div class="stat-num" id="s-frames">—</div><div class="stat-lbl">Frames</div></div>
+        <div class="stat"><div class="stat-num" id="s-faces">—</div><div class="stat-lbl">Faces</div></div>
+        <div class="stat"><div class="stat-num" id="s-dur">—</div><div class="stat-lbl">Duration</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reset -->
+  <button type="button" id="reset-btn">↩ Analyze Another Video</button>
+</div>
+
+<script>
+var API = "http://127.0.0.1:8000/api/predict";
+var selFile = null;
+var ticker  = null;
+
+// Elements
+var uploadBox  = document.getElementById("upload-box");
+var fileInput  = document.getElementById("file-input");
+var uploadIcon = document.getElementById("upload-icon");
+var uploadTitle= document.getElementById("upload-title");
+var previewBox = document.getElementById("preview-box");
+var videoEl    = document.getElementById("video-el");
+var fileInfo   = document.getElementById("file-info");
+var analyzeBtn = document.getElementById("analyze-btn");
+var progressBox= document.getElementById("progress-box");
+var progLabel  = document.getElementById("prog-label");
+var progPct    = document.getElementById("prog-pct");
+var progBar    = document.getElementById("prog-bar");
+var errorBox   = document.getElementById("error-box");
+var resultBox  = document.getElementById("result-box");
+var resetBtn   = document.getElementById("reset-btn");
+
+// Click upload box → trigger file input
+uploadBox.addEventListener("click", function(e) {
+  if (e.target === fileInput) return;
+  fileInput.click();
+});
+
+// File selected
+fileInput.addEventListener("change", function() {
+  if (this.files && this.files.length > 0) {
+    loadFile(this.files[0]);
+  }
+});
+
+// Drag & drop
+uploadBox.addEventListener("dragover", function(e) {
+  e.preventDefault();
+  uploadBox.style.borderColor = "#7c6ff7";
+});
+uploadBox.addEventListener("dragleave", function() {
+  uploadBox.style.borderColor = "";
+});
+uploadBox.addEventListener("drop", function(e) {
+  e.preventDefault();
+  uploadBox.style.borderColor = "";
+  var f = e.dataTransfer.files[0];
+  if (f) loadFile(f);
+});
+
+function loadFile(f) {
+  selFile = f;
+  var mb  = (f.size / 1048576).toFixed(2);
+
+  uploadBox.classList.add("ready");
+  uploadIcon.textContent  = "✅";
+  uploadTitle.textContent = "Video selected!";
+
+  document.getElementById("file-name").textContent = f.name;
+  document.getElementById("file-size").textContent = mb + " MB";
+  fileInfo.style.display = "block";
+
+  videoEl.src = URL.createObjectURL(f);
+  previewBox.style.display = "block";
+
+  analyzeBtn.disabled = false;
+
+  resultBox.style.display  = "none";
+  errorBox.style.display   = "none";
+  resetBtn.style.display   = "none";
+}
+
+// Analyze
+analyzeBtn.addEventListener("click", function() {
+  if (!selFile) return;
+
+  analyzeBtn.disabled   = true;
+  analyzeBtn.textContent = "Analyzing...";
+
+  progressBox.style.display = "block";
+  resultBox.style.display   = "none";
+  errorBox.style.display    = "none";
+  resetBtn.style.display    = "none";
+
+  // Progress animation
+  var pct = 0;
+  var stages = ["Uploading...","Extracting frames...","Detecting faces...","Running model..."];
+  var si = 0;
+  progLabel.textContent = stages[0];
+
+  ticker = setInterval(function() {
+    if      (pct < 25) pct += 0.8;
+    else if (pct < 55) pct += 0.5;
+    else if (pct < 80) pct += 0.3;
+    else if (pct < 90) pct += 0.1;
+    var r = Math.min(Math.round(pct), 90);
+    progBar.style.width = r + "%";
+    progPct.textContent = r + "%";
+    if (r > 20 && si === 0) { si=1; progLabel.textContent = stages[1]; }
+    if (r > 45 && si === 1) { si=2; progLabel.textContent = stages[2]; }
+    if (r > 70 && si === 2) { si=3; progLabel.textContent = stages[3]; }
+  }, 120);
+
+  var fd = new FormData();
+  fd.append("file", selFile);
+
+  fetch(API, { method: "POST", body: fd })
+    .then(function(res) {
+      clearInterval(ticker);
+      progBar.style.width = "100%";
+      progPct.textContent = "100%";
+      progLabel.textContent = "Done!";
+      return res.json();
+    })
+    .then(function(data) {
+      setTimeout(function() {
+        progressBox.style.display = "none";
+        if (data.verdict) {
+          showResult(data);
+        } else {
+          showError(data.detail || "Prediction failed.");
+        }
+      }, 500);
+    })
+    .catch(function(err) {
+      clearInterval(ticker);
+      progressBox.style.display = "none";
+      showError("Cannot connect to backend on port 8000. Make sure uvicorn is running.");
+    });
+});
+
+function showResult(data) {
+  var fake = data.verdict === "FAKE";
+  var conf = data.confidence;
+
+  var head = document.getElementById("verdict-head");
+  head.className = "verdict-head " + (fake ? "fake" : "real");
+
+  document.getElementById("verdict-emoji").textContent = fake ? "⚠️" : "✅";
+  document.getElementById("verdict-title").textContent = fake ? "DEEPFAKE DETECTED" : "VIDEO IS REAL";
+  document.getElementById("verdict-sub").textContent   = "Analyzed with " + conf + "% confidence";
+
+  var confNum = document.getElementById("conf-num");
+  confNum.textContent = conf + "%";
+  confNum.className   = "conf-num " + (fake ? "fake" : "real");
+
+  var confBar = document.getElementById("conf-bar");
+  confBar.className = "bar-fill " + (fake ? "fake" : "real");
+
+  var pip = data.pipeline || {};
+  document.getElementById("s-frames").textContent = pip.frames_extracted || "—";
+  document.getElementById("s-faces").textContent  = pip.faces_analyzed   || "—";
+  document.getElementById("s-dur").textContent    = pip.duration_s ? pip.duration_s + "s" : "—";
+
+  resultBox.style.display = "block";
+  resetBtn.style.display  = "block";
+  analyzeBtn.textContent  = "Analyze Video";
+
+  // Animate bars
+  setTimeout(function() {
+    confBar.style.width = conf + "%";
+    document.getElementById("real-bar").style.width = data.real_probability + "%";
+    document.getElementById("fake-bar").style.width = data.fake_probability + "%";
+    document.getElementById("real-val").textContent = data.real_probability + "%";
+    document.getElementById("fake-val").textContent = data.fake_probability + "%";
+  }, 100);
+}
+
+function showError(msg) {
+  errorBox.style.display   = "block";
+  errorBox.textContent     = "⚠ " + msg;
+  resetBtn.style.display   = "block";
+  analyzeBtn.disabled      = false;
+  analyzeBtn.textContent   = "Analyze Video";
+}
+
+// Reset
+resetBtn.addEventListener("click", function() {
+  selFile = null;
+  fileInput.value = "";
+
+  uploadBox.classList.remove("ready");
+  uploadIcon.textContent  = "🎬";
+  uploadTitle.textContent = "Click here to select video";
+
+  previewBox.style.display  = "none";
+  fileInfo.style.display    = "none";
+  videoEl.src = "";
+
+  analyzeBtn.disabled    = true;
+  analyzeBtn.textContent = "Analyze Video";
+
+  progressBox.style.display = "none";
+  resultBox.style.display   = "none";
+  errorBox.style.display    = "none";
+  resetBtn.style.display    = "none";
+
+  progBar.style.width = "0%";
+  progPct.textContent = "0%";
+
+  document.getElementById("conf-bar").style.width  = "0%";
+  document.getElementById("real-bar").style.width  = "0%";
+  document.getElementById("fake-bar").style.width  = "0%";
+});
+</script>
+</body>
+</html>
